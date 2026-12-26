@@ -1,0 +1,43 @@
+workflows:
+  noor-android:
+    name: Noor APK
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      flutter: stable
+      java: 17
+    scripts:
+      - name: Prepare project
+        script: |
+          flutter create --platforms=android --project-name noor --org com.noor .
+          mkdir -p lib assets android/app/src/main/res/raw
+          cp main.dart lib/main.dart
+          cp index.html assets/index.html
+          cp adhan.mp3 android/app/src/main/res/raw/adhan.mp3
+          python3 - <<'PY'
+          import pathlib
+          res = pathlib.Path('android/app/src/main/res/raw/keep.xml')
+          res.write_text('<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/adhan"/>')
+          m = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          s = m.read_text()
+          names = ['INTERNET','POST_NOTIFICATIONS','SCHEDULE_EXACT_ALARM','RECEIVE_BOOT_COMPLETED',
+                   'VIBRATE','ACCESS_COARSE_LOCATION','ACCESS_FINE_LOCATION']
+          perms = ''.join(f'<uses-permission android:name="android.permission.{n}"/>\n' for n in names)
+          s = s.replace('<application', perms + '<application', 1)
+          p = 'com.dexterous.flutterlocalnotifications.'
+          rec = (f'<receiver android:exported="false" android:name="{p}ScheduledNotificationReceiver"/>\n'
+                 f'<receiver android:exported="false" android:name="{p}ScheduledNotificationBootReceiver">\n'
+                 '<intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/>\n'
+                 '<action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>\n')
+          s = s.replace('</application>', rec + '</application>').replace('android:label="noor"', 'android:label="نور"')
+          m.write_text(s)
+          g = pathlib.Path('android/app/build.gradle.kts')
+          g.write_text(g.read_text() + '\nandroid { compileOptions { isCoreLibraryDesugaringEnabled = true } }\n'
+                       'dependencies { coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4") }\n')
+          PY
+      - name: Build APK
+        script: |
+          flutter pub get
+          flutter build apk --release
+    artifacts:
+      - build/app/outputs/flutter-apk/app-release.apk
